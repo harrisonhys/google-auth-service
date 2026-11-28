@@ -1,0 +1,30 @@
+services:
+  google-auth-service:
+    build: ./app
+    image: google-auth-service:latest
+    container_name: google-auth-service
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      BACKUP_DIR: /backups
+    ports:
+      - "127.0.0.1:3020:3000"   # hanya loopback; diakses lewat Cloudflare Tunnel
+    volumes:
+      - auth-data:/data
+      - ./backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  auth-data:

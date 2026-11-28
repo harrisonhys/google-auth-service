@@ -1,0 +1,167 @@
+# REST Client (VS Code: humao.rest-client) / JetBrains HTTP Client.
+# Jalankan backend: bun run dev
+#
+# Login sukses butuh Google ID token asli. Ambil dari Flutter (debug print
+# `(await account.authentication).idToken`) lalu tempel ke @id_token di bawah.
+# Token berlaku sekitar 1 jam. Jangan commit token asli.
+
+# Lokal: http://localhost:3000/api/v1
+# Production: https://googleservice.nxt.my.id/api/v1
+@baseUrl = https://googleservice.nxt.my.id/api/v1
+@id_token = PASTE_GOOGLE_ID_TOKEN_HERE
+
+###############################################################################
+# 1. HEALTH
+###############################################################################
+
+### Live
+GET {{baseUrl}}/health/live
+
+### Ready (200 bila DB siap dan migrasi lengkap)
+GET {{baseUrl}}/health/ready
+
+###############################################################################
+# 2. ALUR NORMAL (jalankan berurutan)
+###############################################################################
+
+### 2.1 Login / registrasi dengan Google
+# @name login
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{
+  "id_token": "{{id_token}}",
+  "device_name": "REST Client"
+}
+
+###
+@access_token = {{login.response.body.$.data.tokens.access_token}}
+@refresh_token = {{login.response.body.$.data.tokens.refresh_token}}
+
+### 2.2 Profil (butuh access token dari 2.1)
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{access_token}}
+
+### 2.3 Refresh: refresh token lama langsung tidak berlaku
+# @name refresh
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{refresh_token}}"
+}
+
+###
+# Setelah refresh, pakai pasangan token baru untuk request berikutnya.
+@new_access_token = {{refresh.response.body.$.data.tokens.access_token}}
+@new_refresh_token = {{refresh.response.body.$.data.tokens.refresh_token}}
+
+### 2.4 Profil dengan access token baru
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{new_access_token}}
+
+### 2.5 Logout (204). Aman dijalankan berulang.
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{new_refresh_token}}"
+}
+
+### 2.6 Setelah logout: me -> 401 UNAUTHENTICATED
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{new_access_token}}
+
+### 2.7 Setelah logout: refresh -> 401 REFRESH_TOKEN_INVALID
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{new_refresh_token}}"
+}
+
+###############################################################################
+# 3. REUSE REFRESH TOKEN (mencabut sesi)
+#    Login ulang (2.1), jalankan 2.3 dua kali dengan refresh token yang sama
+#    -> kedua: 401 REFRESH_TOKEN_INVALID dan sesi dicabut.
+###############################################################################
+
+###############################################################################
+# 4. SKENARIO ERROR (tanpa Google token asli)
+###############################################################################
+
+### 4.1 Token Google palsu -> 401 GOOGLE_TOKEN_INVALID
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{ "id_token": "bukan.token.asli" }
+
+### 4.2 Hanya email/nama tanpa token -> 400 VALIDATION_ERROR
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{ "email": "hari@example.com", "name": "Hari" }
+
+### 4.3 Field tidak dikenal -> 400
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{ "id_token": "x", "is_admin": true }
+
+### 4.4 device_name > 100 karakter -> 400
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{ "id_token": "x", "device_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+
+### 4.5 JSON rusak -> 400
+POST {{baseUrl}}/auth/google
+Content-Type: application/json
+
+{ "id_token": 
+
+### 4.6 Content-Type salah -> 415
+POST {{baseUrl}}/auth/google
+Content-Type: text/plain
+
+id_token=abc
+
+### 4.7 Tanpa Authorization -> 401 UNAUTHENTICATED
+GET {{baseUrl}}/auth/me
+
+### 4.8 JWT palsu -> 401 UNAUTHENTICATED
+GET {{baseUrl}}/auth/me
+Authorization: Bearer abc.def.ghi
+
+### 4.9 Refresh token bentuk salah -> 400
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{ "refresh_token": "pendek" }
+
+### 4.10 Refresh token tidak dikenal -> 401 REFRESH_TOKEN_INVALID
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{ "refresh_token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+
+### 4.11 Logout token tidak dikenal tetap 204 (tidak membocorkan keberadaan sesi)
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{ "refresh_token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+
+### 4.12 Logout body salah -> 400
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{ }
+
+### 4.13 Endpoint tidak ada -> 404
+GET {{baseUrl}}/tidak-ada
+
+###############################################################################
+# 5. RATE LIMIT
+#    Default 20 request/menit/IP untuk login+refresh+logout (gabungan).
+#    Kirim 4.11 lebih dari 20 kali dalam semenit -> 429 RATE_LIMITED + Retry-After.
+###############################################################################
