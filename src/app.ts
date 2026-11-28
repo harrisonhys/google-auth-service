@@ -5,6 +5,7 @@ import type { Config } from "./config/env.ts";
 import type { Clock } from "./lib/clock.ts";
 import type { Logger } from "./lib/logger.ts";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler.ts";
+import { cors } from "./middleware/cors.ts";
 import { noStore } from "./middleware/no-store.ts";
 import { createAuthRateLimiter } from "./middleware/rate-limit.ts";
 import { requestId } from "./middleware/request-id.ts";
@@ -50,6 +51,7 @@ export function createApp(deps: AppDeps): express.Express {
   });
 
   app.use(requestId);
+  app.use(cors(config.corsAllowedOrigins));
   app.use(requestLogger(logger));
   app.use(helmet());
   app.use("/api/v1/auth", noStore);

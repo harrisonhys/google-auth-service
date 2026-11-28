@@ -16,6 +16,7 @@ const schema = z.object({
   AUTH_RATE_LIMIT_PER_MINUTE: int(20),
   TRUST_PROXY: z.string().optional().default(""),
   ENABLE_DOCS: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["true", "false"]).optional()),
+  CORS_ALLOWED_ORIGINS: z.string().optional().default(""),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -33,6 +34,7 @@ export interface Config {
   trustProxy: boolean | number | string | string[];
   logLevel: "debug" | "info" | "warn" | "error";
   enableDocs: boolean;
+  corsAllowedOrigins: string[];
 }
 
 function parseTrustProxy(raw: string, nodeEnv: string): Config["trustProxy"] {
@@ -75,6 +77,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     authRateLimitPerMinute: e.AUTH_RATE_LIMIT_PER_MINUTE,
     trustProxy: parseTrustProxy(e.TRUST_PROXY, e.NODE_ENV),
     logLevel: e.LOG_LEVEL,
+    corsAllowedOrigins: e.CORS_ALLOWED_ORIGINS.split(",")
+      .map((o) => o.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
     // Default: aktif di luar production; di production harus dinyalakan eksplisit.
     enableDocs: e.ENABLE_DOCS ? e.ENABLE_DOCS === "true" : e.NODE_ENV !== "production",
   };

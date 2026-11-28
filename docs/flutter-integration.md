@@ -68,3 +68,13 @@ Future<void> logout() async {
   await googleSignIn.signOut();
 }
 ```
+
+## Flutter Web (CORS)
+
+Browser memblokir request lintas origin kecuali server mengizinkannya. Isi `CORS_ALLOWED_ORIGINS` di `.env` server dengan origin web app (pisahkan koma, tanpa path atau garis miring akhir), lalu deploy ulang:
+
+```
+CORS_ALLOWED_ORIGINS=http://localhost:5000,https://app.domainanda.com
+```
+
+Origin yang sama harus didaftarkan sebagai Authorized JavaScript origins di Web Client ID Google Cloud. Android tidak terpengaruh CORS. Kosong berarti CORS mati.

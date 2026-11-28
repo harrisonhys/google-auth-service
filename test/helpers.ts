@@ -49,6 +49,7 @@ export function testConfig(over: Partial<Config> = {}, dbPath = ":memory:"): Con
     trustProxy: false,
     logLevel: "info",
     enableDocs: true,
+    corsAllowedOrigins: [],
     ...over,
   };
 }
